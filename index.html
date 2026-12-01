@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex, nofollow, noarchive"/>
 <title>Mini Game Hub - Key Generator</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; display: flex; justify-content: center; }
@@ -45,6 +46,8 @@
     <input id="newAdminEmail" type="email" placeholder="Thêm Gmail Admin mới" />
     <input id="newAdminPass" type="password" placeholder="Mật khẩu Admin mới" />
     <button onclick="addAdmin()">➕ Thêm Admin</button>
+    <button class="amber" onclick="loadKeys()">📋 Lấy danh sách Key từ Sheet</button>
+    <div id="keyList" class="out hidden" style="margin-top:8px;text-align:left;font-size:12px;max-height:180px;overflow:auto;"></div>
   </div>
 </div>
 
@@ -84,6 +87,21 @@ async function addAdmin() {
   const res = await callGas({ action: "add_admin", email: newAdminEmail.value, passwordHash: await sha256Hex(newAdminPass.value) });
   alert(res.message || res.error);
 }
+
+async function loadKeys() {
+  const res = await callGas({ action: "list_licenses" });
+  if (!res.ok) return alert(res.error || "Lỗi tải danh sách");
+  const el = document.getElementById("keyList");
+  el.textContent = (res.rows || []).map(r => `${r[0]} | ${r[1]} | ${r[2]} | ${r[4]}`).join("\n") || "Chưa có key nào.";
+  el.classList.remove("hidden");
+}
+
+document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("keydown", e => {
+  if (e.key === "F12" || (e.ctrlKey && e.shiftKey && ["I","J","C"].includes(e.key.toUpperCase())) || (e.ctrlKey && e.key.toUpperCase() === "U")) {
+    e.preventDefault();
+  }
+});
 
 async function generateKey() {
   const hw = hwid.value.trim().toUpperCase();
