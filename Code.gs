@@ -23,6 +23,8 @@ function doPost(e) {
       return json({ ok: true });
     case "revoke_key":
       return json(handleRevokeKey(licenses, history, data.key, data.note || "Vi phạm"));
+    case "verify_and_bind":
+      return json(handleVerifyAndBind(licenses, history, data.key, data.hwid));
     case "list_licenses":
       return json({ ok: true, rows: licenses.getDataRange().getValues().slice(1) });
     case "list_history":
@@ -39,6 +41,38 @@ function ensureSheet(ss, name, headers) {
     sh.appendRow(headers);
   }
   return sh;
+}
+
+function handleVerifyAndBind(licenses, history, key, hwid) {
+  const rows = licenses.getDataRange().getValues();
+  const now = new Date();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim() === String(key).trim()) {
+      const boundHwid = String(rows[i][0]).trim();
+      const type = String(rows[i][2]).trim();
+      const exp = rows[i][4];
+      const status = String(rows[i][5] || "ACTIVE").trim();
+
+      if (status === "REVOKED") return { ok: false, error: "Key đã bị thu hồi do vi phạm chính sách!" };
+      if (type === "1M" && exp && exp !== "NEVER" && new Date(exp) < now) {
+        licenses.getRange(i + 1, 6).setValue("REVOKED");
+        history.appendRow([now.toISOString(), "EXPIRED_REVOKED", key, boundHwid, "Hết hạn 1 tháng"]);
+        return { ok: false, error: "Key 1 tháng đã hết hạn!" };
+      }
+      if (boundHwid === "AUTO" || boundHwid === "") {
+        licenses.getRange(i + 1, 1).setValue(hwid);
+        history.appendRow([now.toISOString(), "BOUND", key, hwid, "Gắn thiết bị lần đầu"]);
+        return { ok: true };
+      }
+      if (boundHwid !== hwid) {
+        licenses.getRange(i + 1, 6).setValue("REVOKED");
+        history.appendRow([now.toISOString(), "VIOLATION_REVOKED", key, hwid, "Phát hiện 1 Key 2 máy (gốc: " + boundHwid + ")"]);
+        return { ok: false, error: "Phát hiện 1 Key dùng trên 2 thiết bị! Key đã bị thu hồi." };
+      }
+      return { ok: true };
+    }
+  }
+  return { ok: false, error: "Key không tồn tại trên hệ thống!" };
 }
 
 function handleRevokeKey(licenses, history, key, note) {
