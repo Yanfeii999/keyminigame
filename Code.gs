@@ -25,6 +25,8 @@ function doPost(e) {
       return json(handleRevokeKey(licenses, history, data.key, data.note || "Vi phạm"));
     case "verify_and_bind":
       return json(handleVerifyAndBind(licenses, history, data.key, data.hwid));
+    case "reset_hwid":
+      return json(handleResetHwid(licenses, history, data.licenseKey, data.resetKey));
     case "list_licenses":
       return json({ ok: true, rows: licenses.getDataRange().getValues().slice(1) });
     case "list_history":
@@ -41,6 +43,36 @@ function ensureSheet(ss, name, headers) {
     sh.appendRow(headers);
   }
   return sh;
+}
+
+function handleResetHwid(licenses, history, licenseKey, resetKey) {
+  const rows = licenses.getDataRange().getValues();
+  const now = new Date();
+  let licRow = -1, resetRow = -1;
+
+  for (let i = 1; i < rows.length; i++) {
+    const k = String(rows[i][1]).trim();
+    if (k === String(licenseKey).trim()) licRow = i;
+    if (k === String(resetKey).trim()) resetRow = i;
+  }
+
+  if (resetRow === -1 || String(rows[resetRow][2]).trim() !== "RESET" || String(rows[resetRow][5] || "ACTIVE").trim() !== "ACTIVE") {
+    return { ok: false, error: "Key Reset không hợp lệ hoặc đã được sử dụng!" };
+  }
+  if (licRow === -1 || String(rows[licRow][5] || "ACTIVE").trim() === "REVOKED") {
+    return { ok: false, error: "License Key không tồn tại hoặc đã bị thu hồi!" };
+  }
+
+  const lastReset = rows[licRow][6];
+  if (lastReset && (now - new Date(lastReset)) < 14 * 86400000) {
+    return { ok: false, error: "Mỗi key chỉ được reset thiết bị 1 lần mỗi 14 ngày!" };
+  }
+
+  licenses.getRange(resetRow + 1, 6).setValue("USED");
+  licenses.getRange(licRow + 1, 1).setValue("AUTO");
+  licenses.getRange(licRow + 1, 7).setValue(now.toISOString());
+  history.appendRow([now.toISOString(), "HWID_RESET", licenseKey, "AUTO", "Dùng key reset: " + resetKey]);
+  return { ok: true, message: "Reset thiết bị thành công! Bạn có thể kích hoạt lại trên máy mới." };
 }
 
 function handleVerifyAndBind(licenses, history, key, hwid) {
