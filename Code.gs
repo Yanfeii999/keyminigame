@@ -26,7 +26,7 @@ function doPost(e) {
     case "verify_and_bind":
       return json(handleVerifyAndBind(licenses, history, data.key, data.hwid));
     case "reset_hwid":
-      return json(handleResetHwid(licenses, history, data.licenseKey, data.resetKey));
+      return json(handleResetHwid(licenses, history, data.licenseKey, data.resetKey, data.newHwid));
     case "list_licenses":
       return json({ ok: true, rows: licenses.getDataRange().getValues().slice(1) });
     case "list_history":
@@ -45,7 +45,7 @@ function ensureSheet(ss, name, headers) {
   return sh;
 }
 
-function handleResetHwid(licenses, history, licenseKey, resetKey) {
+function handleResetHwid(licenses, history, licenseKey, resetKey, newHwid) {
   const rows = licenses.getDataRange().getValues();
   const now = new Date();
   let licRow = -1, resetRow = -1;
@@ -68,10 +68,11 @@ function handleResetHwid(licenses, history, licenseKey, resetKey) {
     return { ok: false, error: "Mỗi key chỉ được reset thiết bị 1 lần mỗi 14 ngày!" };
   }
 
+  const targetHwid = newHwid && String(newHwid).trim() ? String(newHwid).trim().toUpperCase() : "AUTO";
   licenses.getRange(resetRow + 1, 6).setValue("USED");
-  licenses.getRange(licRow + 1, 1).setValue("AUTO");
+  licenses.getRange(licRow + 1, 1).setValue(targetHwid);
   licenses.getRange(licRow + 1, 7).setValue(now.toISOString());
-  history.appendRow([now.toISOString(), "HWID_RESET", licenseKey, "AUTO", "Dùng key reset: " + resetKey]);
+  history.appendRow([now.toISOString(), "HWID_RESET", licenseKey, targetHwid, "Dùng key reset: " + resetKey]);
   return { ok: true, message: "Reset thiết bị thành công! Bạn có thể kích hoạt lại trên máy mới." };
 }
 
