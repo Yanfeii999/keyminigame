@@ -4,9 +4,10 @@ function doPost(e) {
   const data = JSON.parse(e.postData.contents);
   const ss = SpreadsheetApp.openById(SHEET_ID);
   const admins = ensureSheet(ss, "Admins", ["Email", "PasswordHash", "OtpCode", "OtpExpires"]);
-  const licenses = ensureSheet(ss, "Licenses", ["HWID", "Key", "Type", "CreatedAt", "ExpiresAt"]);
+  const licenses = ensureSheet(ss, "Licenses", ["HWID", "Key", "Type", "CreatedAt", "ExpiresAt", "Status"]);
+  const history = ensureSheet(ss, "KeyHistory", ["Timestamp", "Action", "Key", "HWID", "Note"]);
 
-  cleanupExpired(licenses);
+  cleanupExpired(licenses, history);
 
   switch (data.action) {
     case "login":
@@ -18,10 +19,15 @@ function doPost(e) {
     case "add_admin":
       return json(handleAddAdmin(admins, data.email, data.passwordHash));
     case "save_license":
-      licenses.appendRow([data.hwid, data.key, data.type, new Date().toISOString(), data.expiresAt || "NEVER"]);
+      licenses.appendRow([data.hwid, data.key, data.type, new Date().toISOString(), data.expiresAt || "NEVER", "ACTIVE"]);
+      history.appendRow([new Date().toISOString(), "CREATED", data.key, data.hwid, data.type]);
       return json({ ok: true });
+    case "revoke_key":
+      return json(handleRevokeKey(licenses, history, data.key, data.note || "Vi phạm"));
     case "list_licenses":
       return json({ ok: true, rows: licenses.getDataRange().getValues().slice(1) });
+    case "list_history":
+      return json({ ok: true, rows: history.getDataRange().getValues().slice(1) });
     default:
       return json({ ok: false, error: "Unknown action" });
   }
@@ -36,11 +42,24 @@ function ensureSheet(ss, name, headers) {
   return sh;
 }
 
-function cleanupExpired(licenses) {
+function handleRevokeKey(licenses, history, key, note) {
+  const rows = licenses.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim() === String(key).trim()) {
+      licenses.getRange(i + 1, 6).setValue("REVOKED");
+      history.appendRow([new Date().toISOString(), "REVOKED", key, rows[i][0], note]);
+      return { ok: true, message: "Đã thu hồi key: " + key };
+    }
+  }
+  return { ok: false, error: "Không tìm thấy key." };
+}
+
+function cleanupExpired(licenses, history) {
   const rows = licenses.getDataRange().getValues();
   const now = new Date();
   for (let i = rows.length - 1; i >= 1; i--) {
     if (rows[i][2] === "1M" && rows[i][4] && new Date(rows[i][4]) < now) {
+      history.appendRow([now.toISOString(), "EXPIRED_DELETED", rows[i][1], rows[i][0], "Hết hạn 1 tháng"]);
       licenses.deleteRow(i + 1);
     }
   }

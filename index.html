@@ -44,8 +44,10 @@
     <input id="newAdminEmail" type="email" placeholder="Thêm Gmail Admin mới" />
     <input id="newAdminPass" type="password" placeholder="Mật khẩu Admin mới" />
     <button onclick="addAdmin()">➕ Thêm Admin</button>
-    <button class="amber" onclick="loadKeys()">📋 Lấy danh sách Key từ Sheet</button>
+    <button class="amber" onclick="loadKeys()">🟢 Panel Key hoạt động</button>
     <div id="keyList" class="out hidden" style="margin-top:8px;text-align:left;font-size:12px;max-height:180px;overflow:auto;"></div>
+    <button onclick="loadHistory()">📜 Panel Lịch sử Key</button>
+    <div id="historyList" class="out hidden" style="margin-top:8px;text-align:left;font-size:12px;max-height:180px;overflow:auto;"></div>
   </div>
 </div>
 
@@ -91,7 +93,27 @@ async function loadKeys() {
   const res = await callGas({ action: "list_licenses" });
   if (!res.ok) return alert(res.error || "Lỗi tải danh sách");
   const el = document.getElementById("keyList");
-  el.textContent = (res.rows || []).map(r => `${r[0]} | ${r[1]} | ${r[2]} | ${r[4]}`).join("\n") || "Chưa có key nào.";
+  const rows = res.rows || [];
+  el.innerHTML = rows.length ? rows.map(r => {
+    const st = r[5] || "ACTIVE";
+    const btn = st === "ACTIVE" ? ` <button style="width:auto;padding:2px 8px;margin:0;background:#dc2626;font-size:11px;" onclick="revokeKey('${r[1]}')">🚫 Thu hồi</button>` : ` [ĐÃ THU HỒI]`;
+    return `<div style="margin-bottom:6px;">${r[1]} (${r[2]}) - ${st}${btn}</div>`;
+  }).join("") : "Chưa có key nào.";
+  el.classList.remove("hidden");
+}
+
+async function revokeKey(k) {
+  if (!confirm("Thu hồi key " + k + "?")) return;
+  const res = await callGas({ action: "revoke_key", key: k, note: "Admin thu hồi" });
+  alert(res.message || res.error);
+  loadKeys();
+}
+
+async function loadHistory() {
+  const res = await callGas({ action: "list_history" });
+  if (!res.ok) return alert(res.error || "Lỗi tải lịch sử");
+  const el = document.getElementById("historyList");
+  el.textContent = (res.rows || []).map(r => `${r[0]} | ${r[1]} | ${r[2]} | ${r[4]}`).join("\n") || "Chưa có lịch sử.";
   el.classList.remove("hidden");
 }
 
