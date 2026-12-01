@@ -34,7 +34,6 @@
   </div>
 
   <div id="mainBox" class="hidden">
-    <input id="hwid" placeholder="Nhập HWID thiết bị (16 ký tự)" />
     <select id="keyType">
       <option value="PERM">Vĩnh viễn (Trọn đời)</option>
       <option value="1M">1 Tháng (30 ngày)</option>
@@ -104,18 +103,16 @@ document.addEventListener("keydown", e => {
 });
 
 async function generateKey() {
-  const hw = hwid.value.trim().toUpperCase();
   const type = keyType.value;
-  if (!hw) return alert("Vui lòng nhập HWID!");
   const nonce = Math.random().toString(36).substring(2, 8).toUpperCase();
   const key = await crypto.subtle.importKey("raw", SECRET, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${hw}|${type}|${nonce}`));
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${type}|${nonce}`));
   const sig = Array.from(new Uint8Array(sigBuf)).map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase().slice(0, 8);
   const fullKey = `MGH-${type}-${nonce}-${sig}`;
   keyOut.textContent = fullKey;
   keyOut.classList.remove("hidden");
   const exp = type === "PERM" ? "NEVER" : new Date(Date.now() + 30 * 86400000).toISOString();
-  await callGas({ action: "save_license", hwid: hw, key: fullKey, type, expiresAt: exp });
+  await callGas({ action: "save_license", hwid: "AUTO", key: fullKey, type, expiresAt: exp });
 }
 </script>
 </body>
