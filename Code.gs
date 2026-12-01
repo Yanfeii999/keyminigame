@@ -3,11 +3,9 @@ const SHEET_ID = "1eIaHRP7dVY3wBhFo2VYOrRFRI4jUlVy7FEr93GT0HgQ";
 function doPost(e) {
   const data = JSON.parse(e.postData.contents);
   const ss = SpreadsheetApp.openById(SHEET_ID);
-  const admins = ensureSheet(ss, "Admins", ["Email", "PasswordHash", "OtpCode", "OtpExpires"]);
-  const licenses = ensureSheet(ss, "Licenses", ["HWID", "Key", "Type", "CreatedAt", "ExpiresAt", "Status"]);
-  const history = ensureSheet(ss, "KeyHistory", ["Timestamp", "Action", "Key", "HWID", "Note"]);
-
-  cleanupExpired(licenses, history);
+  const admins = ss.getSheetByName("Admins") || ensureSheet(ss, "Admins", ["Email", "PasswordHash", "OtpCode", "OtpExpires"]);
+  const licenses = ss.getSheetByName("Licenses") || ensureSheet(ss, "Licenses", ["HWID", "Key", "Type", "CreatedAt", "ExpiresAt", "Status"]);
+  const history = ss.getSheetByName("KeyHistory") || ensureSheet(ss, "KeyHistory", ["Timestamp", "Action", "Key", "HWID", "Note"]);
 
   switch (data.action) {
     case "login":
@@ -19,6 +17,7 @@ function doPost(e) {
     case "add_admin":
       return json(handleAddAdmin(admins, data.email, data.passwordHash));
     case "save_license":
+      cleanupExpired(licenses, history);
       licenses.appendRow([data.hwid, data.key, data.type, new Date().toISOString(), data.expiresAt || "NEVER", "ACTIVE"]);
       history.appendRow([new Date().toISOString(), "CREATED", data.key, data.hwid, data.type]);
       return json({ ok: true });
